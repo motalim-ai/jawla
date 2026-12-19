@@ -1016,9 +1016,10 @@ const ROLES = ['المالك', 'المدير', 'مسؤول المشتريات', 
 const CATS = ['مقهى', 'محمصة', 'مطعم', 'متجر', 'أخرى'];
 
 /* ---------- map ---------- */
-const map = L.map('map', { zoomControl: false, preferCanvas: true, attributionControl: true });
+const map = L.map('map', { zoomControl: false, attributionControl: true });
 L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19, attribution: '© OpenStreetMap' }).addTo(map);
-const renderer = L.canvas({ padding: 0.5, tolerance: 8 });
+// One canvas for every dot and the accuracy circle: a second canvas on top would swallow the taps.
+const renderer = L.canvas({ padding: 0.5, tolerance: L.Browser.touch ? 14 : 6 });
 const layer = L.layerGroup().addTo(map);
 const markers = new Map();
 function styleOf(p) {
@@ -1073,7 +1074,7 @@ function onPos(pos) {
   else if (metres(S.anchor, me) >= 15) { S.heading = bearing(S.anchor, me); S.headingAt = now; S.anchor = me; }
   S.me = me; S.gpsErr = null;
   setPill(c.accuracy <= 30 ? 'ok' : 'wait', `دقة الموقع ${Math.round(c.accuracy)} م`);
-  if (!meMarker) { meAcc = L.circle([me.lat, me.lng], { radius: c.accuracy, color: '#1F2DE6', weight: 1, fillOpacity: 0.08, interactive: false }).addTo(map); meMarker = L.marker([me.lat, me.lng], { icon: meIcon, interactive: false, zIndexOffset: 1000 }).addTo(map); }
+  if (!meMarker) { meAcc = L.circle([me.lat, me.lng], { radius: c.accuracy, color: '#1F2DE6', weight: 1, fillOpacity: 0.08, interactive: false, renderer }).addTo(map); meMarker = L.marker([me.lat, me.lng], { icon: meIcon, interactive: false, zIndexOffset: 1000 }).addTo(map); }
   else { meMarker.setLatLng([me.lat, me.lng]); meAcc.setLatLng([me.lat, me.lng]).setRadius(c.accuracy); }
   const h = headingNow(); const arrow = meMarker.getElement()?.querySelector('.arrow');
   if (arrow) { arrow.hidden = h == null; if (h != null) arrow.style.transform = `rotate(${h}deg)`; }
