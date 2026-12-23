@@ -944,14 +944,13 @@ const ICON = {
 
 /* ---------- data ---------- */
 const GROUPS = {
-  k: { label: 'عملاؤك في البحث', color: '#1F2DE6' },
-  m: { label: 'مستبعدة لأنها بلا جوال', color: '#C27A12' },
+  k: { label: 'كافيهات البحث', color: '#1F2DE6' },
   d: { label: 'فروع مكررة (الجوال نفسه)', color: '#7A5AF0' },
   x: { label: 'مستبعدة بكلمة أو تصنيف', color: '#8A909B' },
   n: { label: 'أماكن أضفتها أنت', color: '#0B0C0E' },
 };
 const VISITED = '#1B6B38';
-const P = DATA.map((a) => ({ gid: a[0], name: a[1], lat: a[2], lng: a[3], cat: a[4] || '', mob: a[5], tel: a[6], rating: a[7], rv: a[8] || 0, hood: a[9] || '', g: a[10], det: a[11] }));
+const P = DATA.map((a) => ({ gid: a[0], name: a[1], lat: a[2], lng: a[3], cat: a[4] || '', mob: a[5], tel: a[6], rating: a[7], rv: a[8] || 0, hood: a[9] || '', g: a[10] === 'm' ? 'k' : a[10], det: a[11] }));
 const byGid = new Map(P.map((p) => [p.gid, p]));
 
 const LS = {
@@ -1004,6 +1003,7 @@ const visited = (p) => visitsOf(p.gid).length > 0;
 const visible = (p) => !!S.layers[p.g] && !(S.hideVisited && visited(p));
 const telOf = (p) => p.mob || p.tel;
 const digits = (t) => String(t || '').replace(/[^\d]/g, '');
+const isMob = (t) => /^(9665|05|5)\d{8}$/.test(digits(t));
 const waLink = (t) => { let d = digits(t); if (d.startsWith('05')) d = '966' + d.slice(1); return `https://wa.me/${d}`; };
 const routeLink = (p) => { const l = loc(p); return `https://www.google.com/maps/dir/?api=1&destination=${l.lat},${l.lng}` + (p.gid.startsWith('ChIJ') && !S.fixes.has(p.gid) ? `&destination_place_id=${p.gid}` : ''); };
 let toastT;
@@ -1349,7 +1349,7 @@ $('#pickCancel').onclick = endPick;
 async function openPlace(p) {
   const vs = [...visitsOf(p.gid)].sort((a, b) => b.at - a.at);
   const tel = telOf(p); const dist = S.me ? fmtDist(metres(S.me, loc(p))) : null;
-  const gTag = p.g === 'k' ? '' : `<span class="tag ${p.g === 'n' ? 'blue' : 'warn'}">${p.g === 'x' && p.det ? 'مستبعد: ' + esc(p.det.replace(/^(any|name|category|type):/, '')) : esc(GROUPS[p.g].label)}</span>`;
+  const gTag = p.g === 'k' ? (p.mob ? '' : '<span class="tag warn">لا يوجد جوال، اطلبه في الزيارة</span>') : `<span class="tag ${p.g === 'n' ? 'blue' : 'warn'}">${p.g === 'x' && p.det ? 'مستبعد: ' + esc(p.det.replace(/^(any|name|category|type):/, '')) : esc(GROUPS[p.g].label)}</span>`;
   const meta = [p.cat, p.hood, p.rating ? `★ ${Number(p.rating).toFixed(1)} (${p.rv})` : '', dist ? `يبعد ${dist}` : ''].filter(Boolean).join(' · ');
   const vHtml = [];
   for (const v of vs) {
@@ -1368,10 +1368,10 @@ async function openPlace(p) {
     <div class="sheet-body">
       ${gTag || fix ? `<div class="tags">${gTag}${fix ? '<span class="tag green">موقعه معدّل منك</span>' : ''}</div>` : ''}
       <div class="acts3">
-        ${tel ? `<a class="btn" href="tel:${esc(tel)}">${ICON.phone}اتصال</a><a class="btn" href="${esc(waLink(tel))}" target="_blank" rel="noopener">${ICON.chat}واتساب</a>` : '<span class="btn" aria-disabled="true" style="opacity:.5">لا يوجد رقم</span><span></span>'}
+        ${tel ? `<a class="btn" href="tel:${esc(tel)}">${ICON.phone}اتصال</a>${isMob(tel) ? `<a class="btn" href="${esc(waLink(tel))}" target="_blank" rel="noopener">${ICON.chat}واتساب</a>` : '<span></span>'}` : '<span class="btn" aria-disabled="true" style="opacity:.5">لا يوجد رقم</span><span></span>'}
         <a class="btn" href="${esc(routeLink(p))}" target="_blank" rel="noopener">${ICON.nav}الطريق</a>
       </div>
-      ${tel ? `<dl class="kv"><dt>الجوال</dt><dd class="ltr" style="text-align:right">${esc(localTel(tel))}</dd></dl>` : ''}
+      ${tel ? `<dl class="kv"><dt>${isMob(tel) ? 'الجوال' : 'الهاتف'}</dt><dd class="ltr" style="text-align:right">${esc(localTel(tel))}</dd></dl>` : ''}
       ${vs.length ? `<h3>الزيارات السابقة (${vs.length})</h3>${vHtml.join('')}` : ''}
       <div id="visitSlot">${vs.length ? '<button class="btn primary lg block" id="addVisit">سجّل زيارة جديدة</button>' : ''}</div>
       ${p.g === 'n' ? '<button class="btn danger block" id="delPlace" style="margin-top:16px">احذف هذا المكان</button>' : ''}
