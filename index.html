@@ -818,6 +818,22 @@ textarea.t{min-height:96px;resize:vertical}
 .vlist button{width:100%;text-align:start;background:var(--surface);border:1px solid var(--surface-3);border-radius:var(--r-md);padding:12px;display:grid;gap:4px}
 .vlist .nm{font-weight:700;font-size:16px}
 .vlist .sub{font-size:13px;color:var(--muted)}
+.plan{list-style:none;margin:0;padding:0;display:grid;gap:8px}
+.plan li.stop{display:grid;grid-template-columns:auto 1fr auto;gap:10px;align-items:center;background:var(--surface);border:1px solid var(--surface-3);border-radius:var(--r-md);padding:10px 12px}
+.plan li.stop.next{border-color:var(--accent);box-shadow:0 0 0 2px var(--accent-soft)}
+.plan li.stop.done{opacity:.62}
+.plan .num{width:32px;height:32px;border-radius:50%;display:grid;place-items:center;background:var(--accent);color:#fff;font-weight:700;font-size:15px;font-variant-numeric:tabular-nums}
+.plan li.done .num{background:var(--success)}
+.plan .body{all:unset;cursor:pointer;display:grid;gap:2px;min-width:0}
+.plan .body:focus-visible{outline:2px solid var(--accent);outline-offset:4px;border-radius:6px}
+.plan .nm{font-weight:700;font-size:16px}
+.plan .sub{font-size:13px;color:var(--muted)}
+.plan .go{min-height:44px;padding:0 12px}
+.plan li.break{font-size:14px;color:var(--warning);background:var(--warning-soft);border-radius:var(--r-md);padding:8px 12px;font-weight:600}
+.plan li.sep{font-size:14px;font-weight:700;color:var(--muted);padding:10px 2px 0}
+.pin{width:26px;height:26px;border-radius:50%;display:grid;place-items:center;background:var(--accent);color:#fff;font:700 13px/1 var(--font, inherit);border:2px solid #fff;box-shadow:0 1px 4px rgba(0,0,0,.35)}
+.pin.done{background:var(--success)}
+#planStats .stat:last-child b{font-size:16px;line-height:1.4}
 .empty{text-align:center;color:var(--muted);padding:28px 12px;background:var(--surface);border-radius:var(--r-lg);border:1px dashed var(--surface-3)}
 .layer-list{display:grid;gap:4px;margin:0 0 14px}
 .check{display:flex;align-items:center;gap:12px;min-height:48px;padding:4px 2px;font-size:15px}
@@ -826,7 +842,7 @@ textarea.t{min-height:96px;resize:vertical}
 .check .n{margin-inline-start:auto;color:var(--muted);font-size:14px}
 
 /* nav */
-nav.tabs{display:grid;grid-template-columns:repeat(3,1fr);background:var(--surface);border-top:1px solid var(--surface-3);padding-bottom:env(safe-area-inset-bottom);z-index:800}
+nav.tabs{display:grid;grid-template-columns:repeat(4,1fr);background:var(--surface);border-top:1px solid var(--surface-3);padding-bottom:env(safe-area-inset-bottom);z-index:800}
 nav.tabs button{background:none;border:0;min-height:var(--nav-h);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;font-size:13px;font-weight:600;color:var(--muted)}
 nav.tabs button[aria-current="page"]{color:var(--accent)}
 nav.tabs svg.i{width:24px;height:24px}
@@ -893,6 +909,16 @@ body.locked main,body.locked nav.tabs{visibility:hidden}
     </div>
   </section>
 
+  <section id="v-plan" class="view" aria-label="خطة اليوم">
+    <div class="page">
+      <h1>خطة اليوم</h1>
+      <p class="lead" id="planLead"></p>
+      <div class="stats" id="planStats"></div>
+      <button class="btn soft block" id="planMap" style="margin-bottom:12px">اعرض الخطة على الخريطة</button>
+      <ul class="plan" id="planList"></ul>
+    </div>
+  </section>
+
   <section id="v-new" class="view" aria-label="مكان جديد">
     <div class="page">
       <h1>مكان جديد</h1>
@@ -905,6 +931,7 @@ body.locked main,body.locked nav.tabs{visibility:hidden}
 <nav class="tabs" aria-label="الأقسام">
   <button data-view="v-map" aria-current="page"><svg class="i" viewBox="0 0 24 24"><path d="M9 4 3 6v14l6-2 6 2 6-2V4l-6 2-6-2zM9 4v14M15 6v14"/></svg>الخريطة</button>
   <button data-view="v-visits"><svg class="i" viewBox="0 0 24 24"><path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01"/></svg><span id="tabVisits">زياراتي</span></button>
+  <button data-view="v-plan"><svg class="i" viewBox="0 0 24 24"><circle cx="6" cy="19" r="2.5"/><circle cx="18" cy="5" r="2.5"/><path d="M8.5 19H16a3.5 3.5 0 0 0 0-7H8a3.5 3.5 0 0 1 0-7h7.5"/></svg>الخطة</button>
   <button data-view="v-new"><svg class="i" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>مكان جديد</button>
 </nav>
 <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
@@ -1467,6 +1494,7 @@ function renderVisits() {
   }).join('') : `<li class="empty">${groups.length ? 'لا توجد زيارات مطابقة.' : 'لم تسجل أي زيارة بعد. افتح مكاناً من الخريطة واضغط «سجّل زيارة».'}</li>`;
   const lb = LS.get('lastBackup', 0);
   $('#lastBackup').textContent = lb ? `آخر نسخة احتياطية: ${fmtDate(lb)}` : total ? 'لم تنزّل نسخة احتياطية بعد.' : '';
+  renderPlan();
   $('#storeWarn').innerHTML = S.memOnly ? '<div class="banner">لا يسمح هذا المتصفح بحفظ البيانات، فستضيع الزيارات عند إغلاق الصفحة. نزّل نسخة احتياطية قبل الإغلاق.</div>' : '';
   void added;
 }
@@ -1517,6 +1545,88 @@ $('#restore').onchange = async (e) => {
     await loadStore(); toast(`اكتملت الاستعادة. عدد الزيارات: ${(d.visits || []).length}`);
   } catch (err) { toast('تعذّرت الاستعادة: ' + (err?.message || err)); }
 };
+
+/* ---------- day plan ---------- */
+/* The stops are picked here from the unlocked places, so the page itself names no place. */
+let planMainCount = 0;
+const PLAN = {
+  area: 'محايل عسير', day: 'الخميس 24/12/2026', center: { lat: 18.525, lng: 42.045 }, radius: 6000, size: 18,
+  start: { lat: 18.53529, lng: 42.09894 }, startAt: 14 * 60 + 30, endAt: 22 * 60, visitMin: 20, parkMin: 3, kmh: 25, roadFactor: 1.3,
+  prayers: [['العصر', 15 * 60 + 20], ['المغرب', 17 * 60 + 42], ['العشاء', 19 * 60 + 12]], closeMin: 25,
+  skip: /دانكن|dunkin|سينابون|cinnabon|بارنز|barn'?s|ستاربكس|starbucks|كودو|kudu|هاف مليون|half million|تيم هورتنز|tim hortons|د\.? ?كيف|dr\.? ?caf|محمص|roast/i,
+};
+const clock = (m) => { const h = Math.floor(m / 60) % 24; return `${h % 12 || 12}:${pad(Math.round(m % 60))}\u00a0${h < 12 ? 'ص' : 'م'}`; };
+/* Walk the stops in order, adding drive time, visit time and the prayer closures. */
+function schedule(stops) {
+  const out = []; let t = PLAN.startAt; let prev = PLAN.start; let pi = 0;
+  for (const p of stops) {
+    const m = metres(prev, loc(p)) * PLAN.roadFactor;
+    let at = t + (m / 1000 / PLAN.kmh) * 60 + PLAN.parkMin; const breaks = [];
+    while (pi < PLAN.prayers.length && at + PLAN.visitMin > PLAN.prayers[pi][1]) { breaks.push(PLAN.prayers[pi]); at = Math.max(at, PLAN.prayers[pi][1] + PLAN.closeMin); pi++; }
+    out.push({ p, at, m, breaks }); t = at + PLAN.visitMin; prev = loc(p);
+  }
+  return { out, end: t };
+}
+const planStops = (() => {
+  const d = (a, b) => metres(a, b);
+  const order = (set) => {
+    const path = []; let cur = PLAN.start; const left = new Set(set);
+    while (left.size) { let best = null; for (const p of left) if (!best || d(cur, p) < d(cur, best)) best = p; path.push(best); left.delete(best); cur = best; }
+    const len = (r) => r.reduce((s, p, i) => s + d(i ? r[i - 1] : PLAN.start, p), 0);
+    for (let improved = true; improved;) {
+      improved = false;
+      for (let i = 0; i < path.length - 1; i++) for (let j = i + 1; j < path.length; j++) {
+        const r = [...path.slice(0, i), ...path.slice(i, j + 1).reverse(), ...path.slice(j + 1)];
+        if (len(r) < len(path) - 1) { path.splice(0, path.length, ...r); improved = true; }
+      }
+    }
+    return path;
+  };
+  const value = (p) => Math.log10(p.rv + 1) + (p.rating || 0) / 5;
+  let main = order(P.filter((p) => p.g === 'k' && p.cat !== 'مطعم' && !PLAN.skip.test(p.name) && metres(PLAN.center, p) <= PLAN.radius)
+    .sort((a, b) => b.rv - a.rv || (b.rating || 0) - (a.rating || 0)).slice(0, PLAN.size));
+  const spare = [];
+  /* Too many for the day: drop the stop that gives the least for the time it costs, then re-route. */
+  while (main.length > 1 && schedule(main).end > PLAN.endAt) {
+    const full = schedule(main).end; let worst = null; let worstRatio = Infinity;
+    for (const p of main) { const saved = full - schedule(main.filter((x) => x !== p)).end; const ratio = value(p) / Math.max(saved, 1); if (ratio < worstRatio) { worstRatio = ratio; worst = p; } }
+    spare.push(worst); main = order(main.filter((x) => x !== worst));
+  }
+  const tail = []; let cur = main[main.length - 1] || PLAN.start; const left = new Set(spare);
+  while (left.size) { let best = null; for (const p of left) if (!best || d(cur, p) < d(cur, best)) best = p; tail.push(best); left.delete(best); cur = best; }
+  planMainCount = main.length;
+  return [...main, ...tail];
+})();
+const planPins = new Map();
+for (const [i, p] of planStops.entries()) {
+  const mk = L.marker([p.lat, p.lng], { icon: L.divIcon({ className: '', html: `<div class="pin">${i + 1}</div>`, iconSize: [26, 26] }), zIndexOffset: 1000, keyboard: false, title: p.name });
+  mk.on('click', () => openPlace(p)); mk.addTo(map); planPins.set(p.gid, mk);
+}
+function renderPlan() {
+  const { out } = schedule(planStops.slice(0, planMainCount)); const rows = []; let next = null;
+  const done = planStops.filter(visited).length;
+  const row = (i, p, when, m) => {
+    const v = visited(p); if (!v && !next) next = p;
+    const meta = [p.hood, p.rating ? `★ ${Number(p.rating).toFixed(1)} (${p.rv})` : '', p.mob ? '' : 'بلا جوال', m != null && i ? (m < 150 ? 'بجانب السابق' : `${fmtDist(m)} من السابق`) : ''].filter(Boolean).join(' · ');
+    const pin = planPins.get(p.gid)?.getElement()?.firstElementChild; if (pin) pin.classList.toggle('done', v);
+    return `<li class="stop${v ? ' done' : ''}${!v && next === p ? ' next' : ''}"><span class="num">${i + 1}</span>
+      <button class="body" data-g="${esc(p.gid)}"><span class="nm">${esc(p.name)}</span><span class="sub">${[v ? 'زرته' : when, meta].filter(Boolean).map(esc).join(' · ')}</span></button>
+      <a class="btn go" href="https://www.google.com/maps/dir/?api=1&destination=${loc(p).lat},${loc(p).lng}" target="_blank" rel="noopener" aria-label="الطريق إلى ${esc(p.name)}">${ICON.nav}الطريق</a></li>`;
+  };
+  for (const [i, s] of out.entries()) {
+    for (const [name, pm] of s.breaks) rows.push(`<li class="break">صلاة ${name} حوالي ${clock(pm)}. تغلق المحلات نحو ${PLAN.closeMin} دقيقة.</li>`);
+    rows.push(row(i, s.p, `حوالي ${clock(s.at)}`, s.m));
+  }
+  if (planStops.length > planMainCount) {
+    rows.push('<li class="sep">إن بقي وقت</li>');
+    for (let i = planMainCount; i < planStops.length; i++) rows.push(row(i, planStops[i], '', metres(loc(planStops[i - 1]), loc(planStops[i])) * PLAN.roadFactor));
+  }
+  $('#planLead').textContent = `${PLAN.area}، ${PLAN.day}. الكافيهات الأكثر تقييمات في Google، مرتبة بترتيب المشوار من مدخل محايل. الأوقات تقريبية تبدأ من ${clock(PLAN.startAt)} وتنتهي نحو ${clock(PLAN.endAt)}، والأرقام نفسها على الخريطة.`;
+  $('#planStats').innerHTML = [[`${done} من ${planStops.length}`, 'زرتها'], [next ? next.name : 'اكتملت', 'التالي']].map(([n, l]) => `<div class="stat"><b>${esc(n)}</b><span>${l}</span></div>`).join('');
+  $('#planList').innerHTML = rows.join('');
+}
+$('#planMap').addEventListener('click', () => { show('v-map'); setTimeout(() => map.fitBounds(L.latLngBounds(planStops.map((p) => [loc(p).lat, loc(p).lng])), { padding: [40, 40] }), 50); });
+$('#planList').addEventListener('click', (e) => { const b = e.target.closest('[data-g]'); if (b) openPlace(byGid.get(b.dataset.g)); });
 
 /* ---------- views ---------- */
 const currentView = () => $('.view.active').id;
