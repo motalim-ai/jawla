@@ -831,8 +831,8 @@ textarea.t{min-height:96px;resize:vertical}
 .plan .go{min-height:44px;padding:0 12px}
 .plan li.break{font-size:14px;color:var(--warning);background:var(--warning-soft);border-radius:var(--r-md);padding:8px 12px;font-weight:600}
 .plan li.sep{font-size:14px;font-weight:700;color:var(--muted);padding:10px 2px 0}
-.pin{width:26px;height:26px;border-radius:50%;display:grid;place-items:center;background:var(--accent);color:#fff;font:700 13px/1 var(--font, inherit);border:2px solid #fff;box-shadow:0 1px 4px rgba(0,0,0,.35)}
-.pin.done{background:var(--success)}
+.pin{width:20px;height:20px;border-radius:50%;background:#fff;border:5px solid var(--accent);box-shadow:0 1px 4px rgba(0,0,0,.35);box-sizing:border-box}
+.pin.done{border-color:var(--success)}
 #planStats .stat:last-child b{font-size:16px;line-height:1.4}
 .empty{text-align:center;color:var(--muted);padding:28px 12px;background:var(--surface);border-radius:var(--r-lg);border:1px dashed var(--surface-3)}
 .layer-list{display:grid;gap:4px;margin:0 0 14px}
@@ -972,12 +972,20 @@ const ICON = {
 /* ---------- data ---------- */
 const GROUPS = {
   k: { label: 'كافيهات البحث', color: '#1F2DE6' },
+  c: { label: 'فروع سلاسل بلا جوال', color: '#A1887F' },
   d: { label: 'فروع مكررة (الجوال نفسه)', color: '#7A5AF0' },
   x: { label: 'مستبعدة بكلمة أو تصنيف', color: '#8A909B' },
   n: { label: 'أماكن أضفتها أنت', color: '#0B0C0E' },
 };
 const VISITED = '#1B6B38';
-const P = DATA.map((a) => ({ gid: a[0], name: a[1], lat: a[2], lng: a[3], cat: a[4] || '', mob: a[5], tel: a[6], rating: a[7], rv: a[8] || 0, hood: a[9] || '', g: a[10] === 'm' ? 'k' : a[10], det: a[11] }));
+/* A chain shares one number across its branches, or repeats its name in many places. */
+const GENERIC = new Set(['كوفي', 'coffee', 'كافيه', 'مقهي', 'مقهى', 'cafe', 'café', 'كافي', 'قهوه', 'كوفي شوب', 'شاي', 'شاهي', 'بوفيه', 'قهوه مختصه', '..']);
+const ckey = (n) => String(n).split(/\||\s[-–_]\s|\//)[0].toLowerCase().replace(/[أإآ]/g, 'ا').replace(/ة/g, 'ه').replace(/ى/g, 'ي').replace(/\s+/g, ' ').trim();
+const cdig = (t) => String(t || '').replace(/\D/g, '');
+const telN = new Map(); const nameN = new Map();
+for (const a of DATA) { const t = cdig(a[5] || a[6]); if (t) telN.set(t, (telN.get(t) || 0) + 1); const k = ckey(a[1]); nameN.set(k, (nameN.get(k) || 0) + 1); }
+const isChain = (a) => { const t = cdig(a[5] || a[6]); const k = ckey(a[1]); return (!!t && telN.get(t) >= 3) || (!GENERIC.has(k) && k.length >= 3 && nameN.get(k) >= 4); };
+const P = DATA.map((a) => ({ gid: a[0], name: a[1], lat: a[2], lng: a[3], cat: a[4] || '', mob: a[5], tel: a[6], rating: a[7], rv: a[8] || 0, hood: a[9] || '', g: a[10] === 'm' ? (isChain(a) ? 'c' : 'k') : a[10], chain: isChain(a), det: a[11] }));
 const byGid = new Map(P.map((p) => [p.gid, p]));
 
 const LS = {
@@ -1120,6 +1128,7 @@ function headingNow() { return S.heading != null && Date.now() - S.headingAt < 6
 let nearList = [];
 let nearMode = 'near';
 function updateNear() {
+  if (typeof planTick === 'function') planTick();
   if (!S.me) { renderNear(); return; }
   const me = S.me; const h = headingNow();
   const kx = Math.cos(me.lat * Math.PI / 180) * 111320; const ky = 110540;
@@ -1548,82 +1557,74 @@ $('#restore').onchange = async (e) => {
 
 /* ---------- day plan ---------- */
 /* The stops are picked here from the unlocked places, so the page itself names no place. */
-let planMainCount = 0;
 const PLAN = {
-  area: 'محايل عسير', day: 'الخميس 24/12/2026', center: { lat: 18.525, lng: 42.045 }, radius: 6000, size: 18,
-  start: { lat: 18.53529, lng: 42.09894 }, startAt: 14 * 60 + 30, endAt: 22 * 60, visitMin: 20, parkMin: 3, kmh: 25, roadFactor: 1.3,
-  prayers: [['العصر', 15 * 60 + 20], ['المغرب', 17 * 60 + 42], ['العشاء', 19 * 60 + 12]], closeMin: 25,
+  area: 'محايل عسير', day: 'الخميس 24/12/2026', center: { lat: 18.525, lng: 42.045 }, radius: 6000, townSize: 18, roadM: 300,
+  entry: { lat: 18.53529, lng: 42.09894 },
+  /* The road from the edge of Abha down Aqabat Shaar to Muhayil: [lat, lng, km from Abha]. */
+  road: [[18.28668,42.49772,8.5],[18.28766,42.49728,8.7],[18.28886,42.49718,8.8],[18.29136,42.4981,9.1],[18.29249,42.49829,9.2],[18.29803,42.49725,9.8],[18.29991,42.4973,10.0],[18.30101,42.49686,10.2],[18.30213,42.49545,10.4],[18.3027,42.49507,10.4],[18.30519,42.49506,10.7],[18.30585,42.49484,10.8],[18.30838,42.49316,11.1],[18.311,42.49196,11.5],[18.31286,42.49059,11.7],[18.31639,42.48641,12.3],[18.31913,42.48463,12.7],[18.32108,42.48232,13.0],[18.32194,42.48181,13.1],[18.32419,42.48124,13.3],[18.32494,42.48074,13.4],[18.32662,42.47819,13.8],[18.32788,42.47725,13.9],[18.32962,42.47548,14.2],[18.33085,42.47496,14.4],[18.33432,42.47454,14.7],[18.33577,42.474,14.9],[18.33885,42.47149,15.4],[18.34025,42.46955,15.6],[18.34204,42.46867,15.8],[18.34615,42.46576,16.4],[18.34715,42.46543,16.5],[18.34801,42.46539,16.6],[18.34983,42.4658,16.8],[18.35121,42.46574,17.0],[18.35291,42.46609,17.1],[18.35614,42.46563,17.5],[18.3592,42.46618,17.8],[18.36277,42.46648,18.2],[18.36693,42.46551,18.7],[18.3698,42.46525,19.0],[18.37069,42.46554,19.1],[18.37205,42.46643,19.3],[18.37389,42.46693,19.5],[18.37529,42.46762,19.7],[18.3783,42.46799,20.0],[18.38066,42.46702,20.3],[18.38264,42.46692,20.5],[18.38515,42.46639,20.8],[18.38738,42.46645,21.1],[18.39002,42.46567,21.4],[18.39449,42.46601,21.9],[18.39572,42.46652,22.0],[18.39685,42.46786,22.2],[18.3982,42.46897,22.4],[18.40194,42.47063,22.8],[18.40418,42.47188,23.1],[18.40568,42.47219,23.3],[18.41013,42.47224,23.8],[18.41311,42.47198,24.1],[18.41489,42.47148,24.3],[18.41698,42.47165,24.6],[18.41783,42.47108,24.7],[18.41809,42.47014,24.8],[18.41769,42.46626,25.2],[18.41791,42.46557,25.3],[18.41906,42.46386,25.5],[18.41943,42.46274,25.6],[18.41955,42.46053,25.9],[18.41996,42.45932,26.0],[18.41954,42.45741,26.2],[18.41968,42.45642,26.3],[18.42,42.4559,26.4],[18.42077,42.45548,26.5],[18.42175,42.4555,26.6],[18.42313,42.45633,26.8],[18.4241,42.45658,26.9],[18.42491,42.45652,27.0],[18.42835,42.45549,27.4],[18.42893,42.45601,27.4],[18.42879,42.4576,27.6],[18.42935,42.45893,27.8],[18.43081,42.45975,28.0],[18.43189,42.46122,28.1],[18.43443,42.46143,28.4],[18.43599,42.46073,28.6],[18.4367,42.46066,28.7],[18.43713,42.46085,28.8],[18.43733,42.46172,28.9],[18.43689,42.46343,29.0],[18.437,42.46577,29.3],[18.43754,42.46688,29.4],[18.43866,42.46733,29.6],[18.43925,42.46725,29.6],[18.44084,42.46584,29.9],[18.4422,42.46541,30.0],[18.44259,42.46508,30.1],[18.4429,42.4637,30.2],[18.44337,42.46307,30.3],[18.44321,42.46202,30.4],[18.44376,42.46092,30.6],[18.44504,42.46034,30.7],[18.44536,42.45956,30.8],[18.44569,42.45939,30.8],[18.44937,42.45948,31.3],[18.4502,42.45998,31.4],[18.45089,42.46105,31.5],[18.45164,42.46141,31.6],[18.45915,42.46171,32.4],[18.46107,42.46128,32.6],[18.4623,42.46055,32.8],[18.46417,42.46017,33.0],[18.46577,42.46031,33.2],[18.46756,42.45952,33.4],[18.46926,42.45937,33.6],[18.46974,42.45908,33.7],[18.46983,42.4586,33.7],[18.46943,42.45797,33.8],[18.46806,42.4577,33.9],[18.46755,42.45737,34.0],[18.46523,42.45176,34.7],[18.46467,42.45095,34.8],[18.46406,42.45048,34.8],[18.46301,42.45024,35.0],[18.46209,42.44944,35.1],[18.45999,42.44897,35.3],[18.45982,42.44859,35.4],[18.45987,42.44568,35.7],[18.45934,42.4448,35.8],[18.45974,42.44358,35.9],[18.4603,42.44304,36.0],[18.46098,42.44169,36.2],[18.46152,42.44148,36.3],[18.46278,42.44152,36.4],[18.46355,42.44114,36.5],[18.46476,42.4392,36.7],[18.46472,42.43849,36.8],[18.46408,42.43718,37.0],[18.46457,42.43606,37.1],[18.46474,42.43382,37.3],[18.46448,42.43329,37.4],[18.46375,42.43271,37.5],[18.4638,42.43204,37.6],[18.46484,42.43115,37.7],[18.46559,42.42939,37.9],[18.46623,42.42707,38.2],[18.46902,42.42379,38.7],[18.46938,42.42282,38.8],[18.46994,42.42215,38.9],[18.4703,42.4209,39.0],[18.47116,42.41966,39.2],[18.47171,42.41685,39.5],[18.47275,42.41576,39.6],[18.47432,42.41351,39.9],[18.47443,42.41276,40.0],[18.47369,42.40966,40.4],[18.47386,42.40808,40.5],[18.47663,42.40216,41.2],[18.4773,42.39865,41.6],[18.47921,42.3963,41.9],[18.48018,42.39399,42.2],[18.48168,42.39132,42.5],[18.48218,42.38989,42.7],[18.48316,42.38591,43.1],[18.48318,42.38466,43.2],[18.48251,42.38213,43.5],[18.48249,42.3813,43.6],[18.48304,42.37645,44.1],[18.48372,42.3744,44.4],[18.48387,42.37312,44.5],[18.48355,42.37099,44.7],[18.48342,42.36511,45.3],[18.48492,42.363,45.6],[18.48724,42.36071,46.0],[18.48883,42.35784,46.3],[18.48939,42.35749,46.4],[18.49206,42.35694,46.7],[18.49531,42.35398,47.2],[18.49577,42.35271,47.3],[18.49617,42.34957,47.7],[18.49775,42.34659,48.0],[18.49881,42.34533,48.2],[18.5008,42.34371,48.5],[18.50189,42.34146,48.8],[18.50325,42.34003,49.0],[18.50421,42.3365,49.4],[18.50632,42.33407,49.7],[18.50735,42.33336,49.8],[18.50812,42.33209,50.0],[18.50836,42.33115,50.1],[18.50825,42.32932,50.3],[18.50923,42.3267,50.6],[18.5092,42.32476,50.8],[18.51102,42.32068,51.3],[18.51075,42.31846,51.5],[18.51082,42.31641,51.7],[18.5103,42.31495,51.9],[18.51013,42.3137,52.0],[18.51085,42.31141,52.3],[18.51095,42.30891,52.6],[18.51145,42.30792,52.7],[18.51394,42.30538,53.1],[18.51498,42.3036,53.3],[18.51699,42.29712,54.0],[18.51779,42.29361,54.4],[18.51877,42.29129,54.7],[18.52063,42.29014,54.9],[18.52185,42.28803,55.2],[18.52229,42.28647,55.3],[18.52249,42.28423,55.6],[18.5228,42.2834,55.7],[18.52367,42.28239,55.8],[18.52538,42.28132,56.0],[18.52634,42.28002,56.2],[18.52667,42.27882,56.3],[18.52685,42.27674,56.6],[18.52754,42.27457,56.8],[18.52773,42.27162,57.1],[18.52906,42.26881,57.4],[18.5293,42.26685,57.7],[18.53019,42.26547,57.8],[18.53038,42.26476,57.9],[18.52974,42.26192,58.2],[18.52982,42.2592,58.5],[18.5287,42.25552,58.9],[18.52855,42.25426,59.0],[18.52936,42.2486,59.7],[18.53121,42.24674,59.9],[18.53175,42.24571,60.1],[18.53167,42.2426,60.4],[18.53205,42.24017,60.7],[18.53154,42.23718,61.0],[18.53227,42.23512,61.2],[18.53248,42.23378,61.4],[18.53334,42.23242,61.5],[18.53345,42.23184,61.6],[18.53307,42.22934,61.9],[18.53318,42.22551,62.3],[18.53223,42.22191,62.7],[18.53254,42.21874,63.0],[18.53196,42.21538,63.4],[18.53224,42.21433,63.5],[18.53215,42.21283,63.6],[18.53243,42.21098,63.8],[18.53221,42.20887,64.1],[18.53249,42.20799,64.2],[18.53386,42.2068,64.4],[18.53456,42.20585,64.5],[18.53501,42.20411,64.7],[18.53564,42.20312,64.8],[18.53866,42.20086,65.2],[18.53976,42.19935,65.4],[18.54146,42.19316,66.1],[18.54058,42.1895,66.5],[18.54074,42.18898,66.6],[18.54228,42.18703,66.8],[18.54255,42.1863,66.9],[18.54236,42.18476,67.1],[18.54103,42.18221,67.4],[18.54094,42.18151,67.4],[18.54156,42.17925,67.7],[18.5416,42.17836,67.8],[18.54102,42.17512,68.1],[18.54296,42.1719,68.5],[18.5431,42.17128,68.6],[18.54207,42.16841,68.9],[18.54199,42.16615,69.2],[18.54253,42.1646,69.4],[18.54246,42.16351,69.5],[18.5412,42.16159,69.7],[18.54097,42.15982,69.9],[18.53946,42.15796,70.2],[18.53913,42.15634,70.3],[18.53853,42.15514,70.5],[18.53876,42.15225,70.8],[18.53799,42.14918,71.1],[18.53849,42.14699,71.4],[18.53811,42.14411,71.7],[18.53848,42.14113,72.0],[18.53821,42.14022,72.1],[18.53689,42.13871,72.3],[18.5364,42.13735,72.5],[18.53739,42.13303,72.9],[18.53728,42.13138,73.1],[18.53623,42.12863,73.4],[18.5353,42.12493,73.8],[18.53405,42.12223,74.2],[18.53378,42.12108,74.3],[18.53376,42.11477,74.9],[18.53349,42.10997,75.5],[18.53492,42.10467,76.0],[18.53529,42.09894,76.6]],
+  prayers: [['العصر', '3:20'], ['المغرب', '5:42'], ['العشاء', '7:12']], closeMin: 25,
   skip: /دانكن|dunkin|سينابون|cinnabon|بارنز|barn'?s|ستاربكس|starbucks|كودو|kudu|هاف مليون|half million|تيم هورتنز|tim hortons|د\.? ?كيف|dr\.? ?caf|محمص|roast/i,
 };
-const clock = (m) => { const h = Math.floor(m / 60) % 24; return `${h % 12 || 12}:${pad(Math.round(m % 60))}\u00a0${h < 12 ? 'ص' : 'م'}`; };
-/* Walk the stops in order, adding drive time, visit time and the prayer closures. */
-function schedule(stops) {
-  const out = []; let t = PLAN.startAt; let prev = PLAN.start; let pi = 0;
-  for (const p of stops) {
-    const m = metres(prev, loc(p)) * PLAN.roadFactor;
-    let at = t + (m / 1000 / PLAN.kmh) * 60 + PLAN.parkMin; const breaks = [];
-    while (pi < PLAN.prayers.length && at + PLAN.visitMin > PLAN.prayers[pi][1]) { breaks.push(PLAN.prayers[pi]); at = Math.max(at, PLAN.prayers[pi][1] + PLAN.closeMin); pi++; }
-    out.push({ p, at, m, breaks }); t = at + PLAN.visitMin; prev = loc(p);
+const onRoad = (p, maxM = PLAN.roadM) => {
+  let best = null; const kx = Math.cos(p.lat * Math.PI / 180) * 111320; const ky = 110540;
+  for (let i = 1; i < PLAN.road.length; i++) {
+    const [la1, ln1, k1] = PLAN.road[i - 1]; const [la2, ln2, k2] = PLAN.road[i];
+    const ax = ln1 * kx, ay = la1 * ky, dx = (ln2 - ln1) * kx, dy = (la2 - la1) * ky, L2 = dx * dx + dy * dy || 1;
+    const t = Math.max(0, Math.min(1, ((p.lng * kx - ax) * dx + (p.lat * ky - ay) * dy) / L2));
+    const d = Math.hypot(p.lng * kx - ax - t * dx, p.lat * ky - ay - t * dy);
+    if (!best || d < best.d) best = { d, km: k1 + t * (k2 - k1) };
   }
-  return { out, end: t };
-}
+  return best && best.d <= maxM ? best.km : null;
+};
 const planStops = (() => {
-  const d = (a, b) => metres(a, b);
-  const order = (set) => {
-    const path = []; let cur = PLAN.start; const left = new Set(set);
-    while (left.size) { let best = null; for (const p of left) if (!best || d(cur, p) < d(cur, best)) best = p; path.push(best); left.delete(best); cur = best; }
-    const len = (r) => r.reduce((s, p, i) => s + d(i ? r[i - 1] : PLAN.start, p), 0);
-    for (let improved = true; improved;) {
-      improved = false;
-      for (let i = 0; i < path.length - 1; i++) for (let j = i + 1; j < path.length; j++) {
-        const r = [...path.slice(0, i), ...path.slice(i, j + 1).reverse(), ...path.slice(j + 1)];
-        if (len(r) < len(path) - 1) { path.splice(0, path.length, ...r); improved = true; }
-      }
-    }
-    return path;
-  };
-  const value = (p) => Math.log10(p.rv + 1) + (p.rating || 0) / 5;
-  let main = order(P.filter((p) => p.g === 'k' && p.cat !== 'مطعم' && !PLAN.skip.test(p.name) && metres(PLAN.center, p) <= PLAN.radius)
-    .sort((a, b) => b.rv - a.rv || (b.rating || 0) - (a.rating || 0)).slice(0, PLAN.size));
-  const spare = [];
-  /* Too many for the day: drop the stop that gives the least for the time it costs, then re-route. */
-  while (main.length > 1 && schedule(main).end > PLAN.endAt) {
-    const full = schedule(main).end; let worst = null; let worstRatio = Infinity;
-    for (const p of main) { const saved = full - schedule(main.filter((x) => x !== p)).end; const ratio = value(p) / Math.max(saved, 1); if (ratio < worstRatio) { worstRatio = ratio; worst = p; } }
-    spare.push(worst); main = order(main.filter((x) => x !== worst));
-  }
-  const tail = []; let cur = main[main.length - 1] || PLAN.start; const left = new Set(spare);
-  while (left.size) { let best = null; for (const p of left) if (!best || d(cur, p) < d(cur, best)) best = p; tail.push(best); left.delete(best); cur = best; }
-  planMainCount = main.length;
-  return [...main, ...tail];
+  const ok = (p) => p.g === 'k' && !p.chain && p.cat !== 'مطعم' && !PLAN.skip.test(p.name);
+  const road = []; for (const p of P) { if (!ok(p)) continue; const km = onRoad(p); if (km != null) { p.roadKm = km; road.push(p); } }
+  road.sort((a, b) => a.roadKm - b.roadKm);
+  const town = P.filter((p) => ok(p) && p.roadKm == null && metres(PLAN.center, p) <= PLAN.radius)
+    .sort((a, b) => b.rv - a.rv || (b.rating || 0) - (a.rating || 0)).slice(0, PLAN.townSize);
+  /* Without a location the town stops follow the shortest drive from the Muhayil entrance. */
+  const path = []; let cur = PLAN.entry; const left = new Set(town);
+  while (left.size) { let best = null; for (const p of left) if (!best || metres(cur, p) < metres(cur, best)) best = p; path.push(best); left.delete(best); cur = best; }
+  return [...road, ...path];
 })();
 const planPins = new Map();
-for (const [i, p] of planStops.entries()) {
-  const mk = L.marker([p.lat, p.lng], { icon: L.divIcon({ className: '', html: `<div class="pin">${i + 1}</div>`, iconSize: [26, 26] }), zIndexOffset: 1000, keyboard: false, title: p.name });
+for (const p of planStops) {
+  const mk = L.marker([p.lat, p.lng], { icon: L.divIcon({ className: '', html: '<div class="pin"></div>', iconSize: [20, 20] }), zIndexOffset: 1000, keyboard: false, title: p.name });
   mk.on('click', () => openPlace(p)); mk.addTo(map); planPins.set(p.gid, mk);
 }
+let planAt = null;
 function renderPlan() {
-  const { out } = schedule(planStops.slice(0, planMainCount)); const rows = []; let next = null;
-  const done = planStops.filter(visited).length;
-  const row = (i, p, when, m) => {
-    const v = visited(p); if (!v && !next) next = p;
-    const meta = [p.hood, p.rating ? `★ ${Number(p.rating).toFixed(1)} (${p.rv})` : '', p.mob ? '' : 'بلا جوال', m != null && i ? (m < 150 ? 'بجانب السابق' : `${fmtDist(m)} من السابق`) : ''].filter(Boolean).join(' · ');
+  const me = S.me && !S.gpsErr ? S.me : null; planAt = me ? { lat: me.lat, lng: me.lng, t: Date.now() } : null;
+  const list = planStops.map((p, i) => ({ p, i, v: visited(p), m: me ? metres(me, loc(p)) : null }));
+  /* On the road, the cafés ahead come first by road distance; the ones already passed go last. */
+  const myKm = me ? onRoad(me, 600) : null; const inTown = me && metres(PLAN.center, me) <= PLAN.radius;
+  for (const x of list) {
+    if (!me || x.p.roadKm == null) continue;
+    if (myKm != null) { if (x.p.roadKm >= myKm - 0.3) x.ahead = x.p.roadKm - myKm; else x.passed = true; } else if (inTown) x.passed = true;
+  }
+  const rank = (x) => (x.ahead != null ? x.ahead * 1000 : (myKm != null ? 1e6 : 0) + x.m);
+  const open = list.filter((x) => !x.v && !x.passed); const passed = list.filter((x) => !x.v && x.passed); const done = list.filter((x) => x.v);
+  if (me) { open.sort((a, b) => rank(a) - rank(b)); passed.sort((a, b) => a.m - b.m); }
+  const row = (x, n) => {
+    const { p, v, m } = x;
+    const meta = [p.roadKm != null ? `على الطريق، الكيلو ${Math.round(p.roadKm)} من أبها` : p.hood, p.rating ? `★ ${Number(p.rating).toFixed(1)} (${p.rv})` : '', p.mob ? '' : 'بلا جوال'].filter(Boolean).join(' · ');
     const pin = planPins.get(p.gid)?.getElement()?.firstElementChild; if (pin) pin.classList.toggle('done', v);
-    return `<li class="stop${v ? ' done' : ''}${!v && next === p ? ' next' : ''}"><span class="num">${i + 1}</span>
-      <button class="body" data-g="${esc(p.gid)}"><span class="nm">${esc(p.name)}</span><span class="sub">${[v ? 'زرته' : when, meta].filter(Boolean).map(esc).join(' · ')}</span></button>
+    return `<li class="stop${v ? ' done' : ''}${n === 1 && !v ? ' next' : ''}"><span class="num">${v ? '✓' : n}</span>
+      <button class="body" data-g="${esc(p.gid)}"><span class="nm">${esc(p.name)}</span><span class="sub">${esc([v ? 'زرته' : x.ahead != null ? `أمامك بعد ${fmtDist(Math.max(0, x.ahead) * 1000)}` : m != null ? `يبعد ${fmtDist(m)}` : '', meta].filter(Boolean).join(' · '))}</span></button>
       <a class="btn go" href="https://www.google.com/maps/dir/?api=1&destination=${loc(p).lat},${loc(p).lng}" target="_blank" rel="noopener" aria-label="الطريق إلى ${esc(p.name)}">${ICON.nav}الطريق</a></li>`;
   };
-  for (const [i, s] of out.entries()) {
-    for (const [name, pm] of s.breaks) rows.push(`<li class="break">صلاة ${name} حوالي ${clock(pm)}. تغلق المحلات نحو ${PLAN.closeMin} دقيقة.</li>`);
-    rows.push(row(i, s.p, `حوالي ${clock(s.at)}`, s.m));
-  }
-  if (planStops.length > planMainCount) {
-    rows.push('<li class="sep">إن بقي وقت</li>');
-    for (let i = planMainCount; i < planStops.length; i++) rows.push(row(i, planStops[i], '', metres(loc(planStops[i - 1]), loc(planStops[i])) * PLAN.roadFactor));
-  }
-  $('#planLead').textContent = `${PLAN.area}، ${PLAN.day}. الكافيهات الأكثر تقييمات في Google، مرتبة بترتيب المشوار من مدخل محايل. الأوقات تقريبية تبدأ من ${clock(PLAN.startAt)} وتنتهي نحو ${clock(PLAN.endAt)}، والأرقام نفسها على الخريطة.`;
-  $('#planStats').innerHTML = [[`${done} من ${planStops.length}`, 'زرتها'], [next ? next.name : 'اكتملت', 'التالي']].map(([n, l]) => `<div class="stat"><b>${esc(n)}</b><span>${l}</span></div>`).join('');
-  $('#planList').innerHTML = rows.join('');
+  const roadN = planStops.filter((p) => p.roadKm != null).length;
+  $('#planLead').textContent = `${PLAN.area}، ${PLAN.day}. ${roadN} كافيهاً على طريق عقبة شعار، و${planStops.length - roadN} من الكافيهات الأكثر تقييمات في محايل. ${me ? 'القائمة مرتبة بالأقرب إليك الآن، وتتغير وأنت تسير.' : 'شغّل تحديد موقعك من الخريطة لترتّب القائمة بالأقرب إليك.'}`;
+  $('#planStats').innerHTML = [[`${done.length} من ${planStops.length}`, 'زرتها'], [open[0] ? open[0].p.name : 'اكتملت', me ? 'الأقرب إليك' : 'التالي']].map(([n, l]) => `<div class="stat"><b>${esc(n)}</b><span>${l}</span></div>`).join('');
+  $('#planList').innerHTML = `<li class="break">الصلاة اليوم تقريباً: ${PLAN.prayers.map(([n, t]) => `${n} ${t}\u00a0م`).join('، ')}. تغلق المحلات نحو ${PLAN.closeMin} دقيقة عند كل صلاة.</li>`
+    + open.map((x, i) => row(x, i + 1)).join('')
+    + (passed.length ? '<li class="sep">فاتتك على الطريق</li>' + passed.map((x, i) => row(x, open.length + i + 1)).join('') : '')
+    + (done.length ? '<li class="sep">زرتها</li>' + done.map((x) => row(x, 0)).join('') : '');
+}
+/* Re-sort while driving, but not on every GPS tick. */
+function planTick() {
+  if (!$('#v-plan').classList.contains('active') || !S.me) return;
+  if (!planAt || Date.now() - planAt.t > 15000 || metres(planAt, S.me) > 150) renderPlan();
 }
 $('#planMap').addEventListener('click', () => { show('v-map'); setTimeout(() => map.fitBounds(L.latLngBounds(planStops.map((p) => [loc(p).lat, loc(p).lng])), { padding: [40, 40] }), 50); });
 $('#planList').addEventListener('click', (e) => { const b = e.target.closest('[data-g]'); if (b) openPlace(byGid.get(b.dataset.g)); });
@@ -1634,6 +1635,7 @@ function show(id) {
   document.querySelectorAll('.view').forEach((v) => v.classList.toggle('active', v.id === id));
   document.querySelectorAll('nav.tabs button').forEach((b) => (b.dataset.view === id ? b.setAttribute('aria-current', 'page') : b.removeAttribute('aria-current')));
   if (id === 'v-map') setTimeout(() => map.invalidateSize(), 0);
+  if (id === 'v-plan') renderPlan();
 }
 document.querySelector('nav.tabs').addEventListener('click', (e) => { const b = e.target.closest('[data-view]'); if (!b) return; if (S.pick) endPick(); closeSheet(); show(b.dataset.view); });
 
