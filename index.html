@@ -730,6 +730,8 @@ main{position:relative;overflow:hidden}
 .pill.err::before{background:var(--danger)}
 .pick-bar{position:absolute;top:calc(env(safe-area-inset-top) + 10px);inset-inline:10px;z-index:600;background:var(--text);color:#fff;border-radius:var(--r-md);padding:10px 12px;display:flex;align-items:center;gap:10px;box-shadow:var(--shadow)}
 .pick-bar p{margin:0;flex:1;font-weight:500}
+.plan-chip{position:absolute;top:calc(env(safe-area-inset-top) + 64px);inset-inline-end:10px;z-index:500;display:flex;align-items:center;gap:8px;background:var(--accent);color:#fff;border-radius:999px;padding:4px 4px 4px 4px;padding-inline-start:14px;font-size:14px;font-weight:600;box-shadow:var(--shadow)}
+.plan-chip button{min-height:36px;border:0;border-radius:999px;background:#fff;color:var(--accent-text);font:inherit;padding:0 12px;cursor:pointer}
 .pick-bar .btn{min-height:40px;background:#fff;color:var(--text);border:0}
 
 /* near card */
@@ -884,6 +886,7 @@ body.locked main,body.locked nav.tabs{visibility:hidden}
       <button class="icon-btn" id="btnFollow" aria-label="اتبع موقعي"><svg class="i" viewBox="0 0 24 24"><circle cx="12" cy="12" r="7"/><circle cx="12" cy="12" r="2.5"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3"/></svg></button>
     </div>
     <div class="pill" id="gps">الموقع متوقف</div>
+    <div class="plan-chip" id="planBar" hidden><span>أماكن الخطة فقط</span><button id="planAll">اعرض الكل</button></div>
     <div class="pick-bar" id="pickBar" hidden><p>اضغط على موقع المكان في الخريطة</p><button class="btn" id="pickCancel">إلغاء</button></div>
     <div class="near" id="near"></div>
   </section>
@@ -995,6 +998,7 @@ const LS = {
 const S = {
   layers: LS.get('layers', { k: true, m: false, d: false, x: false, n: true }),
   hideVisited: LS.get('hideVisited', false),
+  planOnly: LS.get('planOnly', false),
   corridor: LS.get('corridor', 200),
   voice: false,
   visits: new Map(),
@@ -1035,7 +1039,7 @@ const DB = (() => {
 const loc = (p) => S.fixes.get(p.gid) || p;
 const visitsOf = (gid) => S.visits.get(gid) || [];
 const visited = (p) => visitsOf(p.gid).length > 0;
-const visible = (p) => !!S.layers[p.g] && !(S.hideVisited && visited(p));
+const visible = (p) => (S.planOnly ? planSet.has(p.gid) : !!S.layers[p.g]) && !(S.hideVisited && visited(p));
 const telOf = (p) => p.mob || p.tel;
 const digits = (t) => String(t || '').replace(/[^\d]/g, '');
 const isMob = (t) => /^(9665|05|5)\d{8}$/.test(digits(t));
@@ -1223,6 +1227,7 @@ $('#q').addEventListener('input', runSearch);
 $('#qres').addEventListener('click', (e) => {
   const b = e.target.closest('[data-g]'); if (!b) return; const p = byGid.get(b.dataset.g);
   $('#qres').hidden = true; $('#q').value = ''; $('#q').blur();
+  if (S.planOnly && !planSet.has(p.gid)) setPlanOnly(false);
   if (!S.layers[p.g]) { S.layers[p.g] = true; LS.set('layers', S.layers); refreshAll(); }
   setFollow(false); const l = loc(p); map.setView([l.lat, l.lng], 17); openPlace(p);
 });
@@ -1257,7 +1262,7 @@ $('#btnLayers').onclick = () => {
     </div>`, (sh) => {
     sh.addEventListener('change', (e) => {
       const t = e.target;
-      if (t.dataset.g) { S.layers[t.dataset.g] = t.checked; LS.set('layers', S.layers); }
+      if (t.dataset.g) { S.layers[t.dataset.g] = t.checked; LS.set('layers', S.layers); if (S.planOnly) setPlanOnly(false); }
       else if (t.id === 'hv') { S.hideVisited = t.checked; LS.set('hideVisited', S.hideVisited); }
       else if (t.name === 'cor') { S.corridor = Number(t.value); LS.set('corridor', S.corridor); }
       refreshAll();
@@ -1587,6 +1592,7 @@ const planStops = (() => {
   while (left.size) { let best = null; for (const p of left) if (!best || metres(cur, p) < metres(cur, best)) best = p; path.push(best); left.delete(best); cur = best; }
   return [...road, ...path];
 })();
+const planSet = new Set(planStops.map((p) => p.gid));
 const planPins = new Map();
 for (const p of planStops) {
   const mk = L.marker([p.lat, p.lng], { icon: L.divIcon({ className: '', html: '<div class="pin"></div>', iconSize: [20, 20] }), zIndexOffset: 1000, keyboard: false, title: p.name });
@@ -1626,7 +1632,10 @@ function planTick() {
   if (!$('#v-plan').classList.contains('active') || !S.me) return;
   if (!planAt || Date.now() - planAt.t > 15000 || metres(planAt, S.me) > 150) renderPlan();
 }
-$('#planMap').addEventListener('click', () => { show('v-map'); setTimeout(() => map.fitBounds(L.latLngBounds(planStops.map((p) => [loc(p).lat, loc(p).lng])), { padding: [40, 40] }), 50); });
+function setPlanOnly(on) { S.planOnly = on; LS.set('planOnly', on); $('#planBar').hidden = !on; refreshAll(); }
+$('#planBar').hidden = !S.planOnly;
+$('#planAll').addEventListener('click', () => setPlanOnly(false));
+$('#planMap').addEventListener('click', () => { setPlanOnly(true); show('v-map'); setTimeout(() => map.fitBounds(L.latLngBounds(planStops.map((p) => [loc(p).lat, loc(p).lng])), { padding: [40, 40] }), 50); });
 $('#planList').addEventListener('click', (e) => { const b = e.target.closest('[data-g]'); if (b) openPlace(byGid.get(b.dataset.g)); });
 
 /* ---------- views ---------- */
