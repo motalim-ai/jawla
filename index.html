@@ -835,6 +835,8 @@ textarea.t{min-height:96px;resize:vertical}
 .plan li.sep{font-size:14px;font-weight:700;color:var(--muted);padding:10px 2px 0}
 .pin{width:20px;height:20px;border-radius:50%;background:#fff;border:5px solid var(--accent);box-shadow:0 1px 4px rgba(0,0,0,.35);box-sizing:border-box}
 .pin.done{border-color:var(--success)}
+#planStats{grid-template-columns:repeat(3,1fr)}
+#planStats .stat:last-child{grid-column:1/-1}
 #planStats .stat:last-child b{font-size:16px;line-height:1.4}
 .empty{text-align:center;color:var(--muted);padding:28px 12px;background:var(--surface);border-radius:var(--r-lg);border:1px dashed var(--surface-3)}
 .layer-list{display:grid;gap:4px;margin:0 0 14px}
@@ -1621,7 +1623,7 @@ function renderPlan() {
   };
   const roadN = planStops.filter((p) => p.roadKm != null).length;
   $('#planLead').textContent = `${PLAN.area}، ${PLAN.day}. ${roadN} كافيهاً على طريق عقبة شعار، و${planStops.length - roadN} كافيهاً في محايل. ${me ? 'القائمة مرتبة بالأقرب إليك الآن، وتتغير وأنت تسير.' : 'شغّل تحديد موقعك من الخريطة لترتّب القائمة بالأقرب إليك.'}`;
-  $('#planStats').innerHTML = [[`${done.length} من ${planStops.length}`, 'زرتها'], [open[0] ? open[0].p.name : 'اكتملت', me ? 'الأقرب إليك' : 'التالي']].map(([n, l]) => `<div class="stat"><b>${esc(n)}</b><span>${l}</span></div>`).join('');
+  $('#planStats').innerHTML = [[planStops.length, 'في الخطة'], [done.length, 'زرتها'], [planStops.length - done.length, 'لم تزرها بعد'], [open[0] ? open[0].p.name : 'اكتملت', me ? 'الأقرب إليك' : 'التالي']].map(([n, l]) => `<div class="stat"><b>${esc(n)}</b><span>${l}</span></div>`).join('');
   $('#planList').innerHTML = `<li class="break">الصلاة اليوم تقريباً: ${PLAN.prayers.map(([n, t]) => `${n} ${t}\u00a0م`).join('، ')}. تغلق المحلات نحو ${PLAN.closeMin} دقيقة عند كل صلاة.</li>`
     + open.map((x, i) => row(x, i + 1)).join('')
     + (passed.length ? '<li class="sep">فاتتك على الطريق</li>' + passed.map((x, i) => row(x, open.length + i + 1)).join('') : '')
